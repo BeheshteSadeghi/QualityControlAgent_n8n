@@ -1,6 +1,29 @@
-# Electronics Production-Line Quality Control
+# Electronics Quality Control
 
-Send measurements from an instrument CSV through rule-based quality checks. Each result is recorded in Google Sheets and out-of-range measurements are sent to Telegram.
+Converts instrument CSVs to standardized QC results, records measurements, and alerts on failures.
+
+[Run the project](#quick-start) · [Verification](#verification) · [Files](#repository-map)
+
+| | |
+| --- | --- |
+| Stack | Python · n8n · Google Sheets · Telegram |
+| Entry point | [`Preprocessor_Script.py`](Preprocessor_Script.py) |
+| Focus | n8n · quality-control · python · google-sheets · telegram-bot |
+
+## How it works
+
+```mermaid
+flowchart LR
+    A["Instrument CSV"]
+    B["validated measurement"]
+    C["tolerance check"]
+    D["audit log and alert"]
+    A --> B --> C --> D
+```
+
+[Workflow screenshot](QC_Workflow.png)
+
+## Quick start
 
 ![n8n workflow for validation, logging, and alerting](QC_Workflow.png)
 
@@ -30,3 +53,22 @@ Pass `--csv path/to/readings.csv` to process another CSV. It must contain a nume
 4. Start a test execution and set `N8N_WEBHOOK_URL` to the test URL. Run `python Preprocessor_Script.py --line C --send` to check the log and failure message, then use the production URL when the workflow is active.
 
 The validation node emits `PASS`, `FAIL`, or `ERROR`. Use the reason in the log to distinguish an out-of-range value from an unknown test, invalid reading, or incorrect unit. If you change the limits file, update the rules in the imported JavaScript node as well.
+
+## Verification
+
+Included fixture C peaks at 54.1 mVpp against a 50 mVpp upper limit. Local rule checks cover pass, fail, max-only, and wrong-unit inputs.
+
+Run `node verify.cjs` for the offline checks.
+
+## Repository map
+
+| Path | Purpose |
+| --- | --- |
+| [`Preprocessor_Script.py`](Preprocessor_Script.py) | CSV CLI |
+| [`workflow.json`](workflow.json) | Importable workflow |
+| [`qc_standards_v1.0.json`](qc_standards_v1.0.json) | Example thresholds |
+| [`verify.cjs`](verify.cjs) | Offline workflow checks |
+
+## Scope
+
+External Google Sheets and Telegram delivery depend on the credentials configured in your n8n instance. Example limits are for demonstration.
