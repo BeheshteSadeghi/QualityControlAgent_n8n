@@ -1,0 +1,181 @@
+{
+  "name": "Electronics QC Agent",
+  "nodes": [
+    {
+      "parameters": {
+        "httpMethod": "POST",
+        "path": "electronics-qc",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.webhook",
+      "typeVersion": 2.1,
+      "position": [
+        0,
+        80
+      ],
+      "id": "7122e25b-574a-434a-8819-70118bd56b6e",
+      "name": "Webhook"
+    },
+    {
+      "parameters": {
+        "jsCode": "const limits = {\n  \"V_CORE_STABILITY\": {\n    \"Test_Name\": \"Core Voltage Stability Check\",\n    \"Unit\": \"V\",\n    \"Tolerance_Note\": \"± 5% on 3.3V nominal\",\n    \"Min\": 3.135,\n    \"Max\": 3.465\n  },\n  \"R_PULLUP_I2C\": {\n    \"Test_Name\": \"I2C Bus Pull-up Resistance\",\n    \"Unit\": \"kOhm\",\n    \"Tolerance_Note\": \"± 1%\",\n    \"Min\": 0.99,\n    \"Max\": 1.01\n  },\n  \"RF_TX_PWR_433\": {\n    \"Test_Name\": \"RF Transmit Power (433MHz)\",\n    \"Unit\": \"dBm\",\n    \"Tolerance_Note\": \"Target 20 dBm ± 2 dBm\",\n    \"Min\": 18.0,\n    \"Max\": 22.0\n  },\n  \"NOISE_FLOOR\": {\n    \"Test_Name\": \"Receiver Noise Floor\",\n    \"Unit\": \"dBm\",\n    \"Tolerance_Note\": \"Maximum limit (must be less than Max)\",\n    \"Min\": null,\n    \"Max\": -100.0\n  },\n  \"V_RIPPLE_MAX\": {\n    \"Test_Name\": \"Max Output Voltage Ripple\",\n    \"Unit\": \"mVpp\",\n    \"Tolerance_Note\": \"Max allowed ripple under full load\",\n    \"Min\": 0.0,\n    \"Max\": 50.0\n  },\n  \"LOAD_REG_CHECK\": {\n    \"Test_Name\": \"Output Load Regulation Percentage\",\n    \"Unit\": \"%\",\n    \"Tolerance_Note\": \"Max allowed percentage change\",\n    \"Min\": 0.0,\n    \"Max\": 1.0\n  }\n};\nreturn $input.all().map(item => {\n  const measurement = item.json.body ?? item.json;\n  const rule = limits[measurement.Test_Code];\n  const value = measurement.Measured_Value;\n  if (!Object.hasOwn(limits, measurement.Test_Code) ||\n      measurement.Unit !== rule.Unit || !Number.isFinite(value)) {\n    return { json: { ...measurement, Test_Result: 'ERROR', Reason: 'Unknown test, wrong unit, or invalid reading' } };\n  }\n  const passed = (rule.Min === null || value >= rule.Min) &&\n    (rule.Max === null || value <= rule.Max);\n  return { json: { ...measurement, Test_Result: passed ? 'PASS' : 'FAIL', Reason: passed ? 'Within limits' : 'Outside limits' } };\n});"
+      },
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        224,
+        80
+      ],
+      "id": "a8112b54-7b7c-480a-896d-112449875c33",
+      "name": "Code in JavaScript"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "QC Log",
+          "mode": "name"
+        },
+        "columns": {
+          "mappingMode": "autoMapInputData",
+          "value": {},
+          "matchingColumns": [],
+          "schema": [],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        448,
+        80
+      ],
+      "id": "938758d6-2afa-41e0-af90-b35c5544986a",
+      "name": "Append row in sheet"
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 2
+          },
+          "conditions": [
+            {
+              "id": "05ad866f-a35e-45cf-9dc7-491393b42c80",
+              "leftValue": "={{ $json.Test_Result }}",
+              "rightValue": "FAIL",
+              "operator": {
+                "type": "string",
+                "operation": "equals",
+                "name": "filter.operator.equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.2,
+      "position": [
+        672,
+        80
+      ],
+      "id": "e6bdc14a-772f-40d7-963b-0cd275bace3a",
+      "name": "If"
+    },
+    {
+      "parameters": {},
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [
+        896,
+        176
+      ],
+      "id": "7f181710-9f10-46cb-9d0a-bec5ced10499",
+      "name": "No Operation, do nothing"
+    },
+    {
+      "parameters": {
+        "chatId": "YOUR_TELEGRAM_CHAT_ID",
+        "text": "={{ 'QC failure on ' + $json.Line_ID + ': ' + $json.Test_Code + ' (' + $json.Measured_Value + ' ' + $json.Unit + ')' }}",
+        "additionalFields": {}
+      },
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [
+        896,
+        -16
+      ],
+      "id": "c78c81f8-9bf5-4c12-8f6f-498cccf7c618",
+      "name": "Send a text message"
+    }
+  ],
+  "connections": {
+    "Webhook": {
+      "main": [
+        [
+          {
+            "node": "Code in JavaScript",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Code in JavaScript": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          },
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Send a text message",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "No Operation, do nothing",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "No Operation, do nothing": {
+      "main": [
+        []
+      ]
+    }
+  },
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "active": false
+}

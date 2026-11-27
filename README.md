@@ -1,87 +1,32 @@
-🤖***Automated Electronics QC Agent (n8n & Python)***
+# Electronics Production-Line Quality Control
 
-📖 **Overview**
+Send measurements from an instrument CSV through rule-based quality checks. Each result is recorded in Google Sheets and out-of-range measurements are sent to Telegram.
 
-The Automated Electronics QC Agent is a low-code automation solution designed to eliminate human error and latency from the Quality Control (QC) process in electronics manufacturing.
+![n8n workflow for validation, logging, and alerting](QC_Workflow.png)
 
-It ensures instant, rules-based validation of measured data against predefined design specifications and triggers immediate alerts via Telegram for critical failures.
+## Try the sample data
 
-This architecture leverages a Python-based data preprocessor for clean input and n8n as the powerful, visual workflow engine for validation, logging, and alerting.
+Run the preprocessor with Python 3.10 or later. It prints JSON locally by default and uses the CSV packaged for the chosen line.
 
-✨ **Features**
+```sh
+python Preprocessor_Script.py --line A
+python Preprocessor_Script.py --line B
+python Preprocessor_Script.py --line C
+```
 
-Single-Line QC Focus: Dedicated validation and reporting for one specific production line/component.
+| Line | Test | Input summary | Example limits |
+| --- | --- | --- | --- |
+| A | Core voltage stability | Mean | 3.135–3.465 V |
+| B | RF transmit power | Mean | 18–22 dBm |
+| C | Output ripple | Maximum | 0–50 mVpp |
 
-Real-Time Validation: Instantly compares measured data (Measured_Value) against defined limits (Min/Max) to determine a PASS or FAIL status.
+Pass `--csv path/to/readings.csv` to process another CSV. It must contain a numeric `Measured_Value` column. The example limits are in [qc_standards_v1.0.json](qc_standards_v1.0.json). Apply your equipment's approved specifications before using the workflow in production.
 
-Instant Alerting: Triggers immediate, actionable notifications for FAIL results exclusively via Telegram.
+## Connect n8n
 
-Centralized Logging: Logs all test results into a Google Sheet for auditing and historical analysis.
+1. Import [workflow.json](workflow.json). Use a private webhook, or select Header Auth in the Webhook node with the header `X-QC-Secret` and set `N8N_QC_SECRET` locally.
+2. In **Append row in sheet**, select a Google Sheets credential and the destination spreadsheet. Create a tab named `QC Log` with headers `Line_ID`, `DUT_SN`, `Test_Code`, `Measured_Value`, `Unit`, `Test_Time`, `Test_Result`, and `Reason`.
+3. In **Send a text message**, set the Telegram bot credential and destination chat ID.
+4. Start a test execution and set `N8N_WEBHOOK_URL` to the test URL. Run `python Preprocessor_Script.py --line C --send` to check the log and failure message, then use the production URL when the workflow is active.
 
-Data Standardization: Uses a Python preprocessor to convert raw instrument CSV exports into a clean, standardized JSON format.
-
-⚙️ **Technical Architecture & Flow**
-
-The system operates in a three-stage pipeline:
-
-Data Acquisition (Python): The Python script reads raw instrument data, standardizes it into a JSON payload, and sends it via HTTP POST to the n8n Webhook.
-
-Validation Engine (n8n):
-
-The Webhook Node receives the JSON payload.
-
-The Function Node applies the specific Min/Max rules for the production line, appending a Test_Result (PASS/FAIL) to the data.
-
-The IF Node splits the workflow based on the Test_Result.
-
-***Reporting & Alerting:***
-
-All results (PASS/FAIL): Are appended to the Google Sheets audit log.
-
-FAIL results only: Are instantly sent down the parallel path to the Telegram node for urgent notification.
-
-
-🚀 **Getting Started**
-
-***Prerequisites***
-You need the following accounts and software installed:
-
-Python 3.x: Installed on the local machine connected to the testing instrument.
-
-requests Library: For sending HTTP POST requests (pip install requests).
-
-n8n Instance: A self-hosted or cloud instance of n8n.
-
-Google Account: For Google Sheets credentials.
-
-Telegram Bot: A configured Telegram Bot Token and Chat ID for alerts.
-
-***Setup Steps***
-
-Step 1: Define Standards & Data
-
-Clone the Repository: Clone this repository to your local machine.
-
-Review Standards: Ensure the qc_standards_v1.0.json file reflects the correct Min and Max tolerances for your components on Line A, B, and C.
-
-Create Sample Data: Place your sample CSV files (instrument_output_line_A.csv, etc.) in the same directory as the Python script.
-
-Step 2: Build the n8n Workflow
-
-Create Webhook: In n8n, add a Webhook Node. Set the HTTP Method to POST.
-
-Copy URL: Copy the generated Webhook URL and paste it into the N8N_WEBHOOK_URL variable in the Python script (unified_preprocessor.py).
-
-Implement Logic: Add the Function Node (using the JavaScript code provided in the project documentation) and the subsequent Google Sheets, IF and Telegram nodes, configuring their respective credentials and expressions.
-
-Step 3: Test and Activate
-
-Activate Workflow: Turn the n8n workflow ON (not just in test mode).
-
-Run Python: Execute the unified Python script to send test data.
-
-Verify Outputs: Check your Google Sheet and Telegram for the logged and alerted results.
-
-🤝 **Contribution**
-
-Contributions are welcome! If you have suggestions for improving the logic, extending alert methods, or refining the preprocessor script, please submit a Pull Request.
+The validation node emits `PASS`, `FAIL`, or `ERROR`. Use the reason in the log to distinguish an out-of-range value from an unknown test, invalid reading, or incorrect unit. If you change the limits file, update the rules in the imported JavaScript node as well.
